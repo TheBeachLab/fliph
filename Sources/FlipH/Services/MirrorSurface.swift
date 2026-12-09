@@ -24,6 +24,7 @@ final class MirrorSurface: NSObject, MTKViewDelegate {
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private let cursorImage: CIImage?
     private let cursorHotspot: CGPoint
+    private let cursorSize: CGSize
 
     init(screen: NSScreen, frames: FrameMailbox) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
@@ -46,6 +47,7 @@ final class MirrorSurface: NSObject, MTKViewDelegate {
 
         let cursor = NSCursor.arrow
         cursorHotspot = cursor.hotSpot
+        cursorSize = cursor.image.size
         if let data = cursor.image.tiffRepresentation { cursorImage = CIImage(data: data) }
         else { cursorImage = nil }
 
@@ -116,12 +118,10 @@ final class MirrorSurface: NSObject, MTKViewDelegate {
             } else if !showsMirroredCursor { restoreCursor() }
 
             if showsMirroredCursor, let cursorImage {
-                let sx = source.extent.width / screenFrame.width
-                let sy = source.extent.height / screenFrame.height
-                let cursor = cursorImage.transformed(by: .init(scaleX: sx, y: sy))
-                let x = (point.x - screenFrame.minX - cursorHotspot.x) * sx
-                let y = (point.y - screenFrame.minY + cursorHotspot.y) * sy - cursor.extent.height
-                source = cursor.transformed(by: .init(translationX: x, y: y)).composited(over: source)
+                source = PointerImage.placed(cursorImage, pointSize: cursorSize, hotspot: cursorHotspot,
+                                             location: point, screenFrame: screenFrame,
+                                             sourceSize: source.extent.size)
+                    .composited(over: source)
                     .cropped(to: source.extent)
             }
             let output = HorizontalFlip.image(source, outputSize: view.drawableSize)
